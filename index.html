@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NULL — the chatbot that listens in grayscale</title>
+<style>
+  :root{
+    --black:#0a0a0a;
+    --ink:#141414;
+    --panel:#1c1c1c;
+    --line:#333333;
+    --gray:#8a8a8a;
+    --gray-light:#c4c4c4;
+    --white:#f5f5f5;
+    --pulse: rgba(245,245,245,0.08);
+  }
+
+  *{margin:0;padding:0;box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+
+  body{
+    background:var(--black);
+    color:var(--white);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    overflow-x:hidden;
+    position:relative;
+  }
+
+  @font-face{
+    font-family:'Inter';
+    src:local('Inter');
+  }
+
+  /* utility / mono face for labels */
+  .mono{
+    font-family: 'JetBrains Mono', 'SF Mono', 'Courier New', monospace;
+    letter-spacing:0.08em;
+  }
+
+  /* ambient grain + gradient */
+  .noise{
+    position:fixed; inset:0; z-index:0;
+    pointer-events:none;
+    opacity:0.035;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  .ambient{
+    position:fixed; inset:0; z-index:0; pointer-events:none;
+    background:
+      radial-gradient(ellipse 60% 40% at 20% 0%, rgba(255,255,255,0.05), transparent 60%),
+      radial-gradient(ellipse 50% 50% at 90% 30%, rgba(255,255,255,0.04), transparent 60%);
+  }
+
+  /* ---------- NAV ---------- */
+  nav{
+    position:fixed; top:0; left:0; right:0; z-index:50;
+    display:flex; align-items:center; justify-content:space-between;
+    padding:28px 6vw;
+    backdrop-filter:blur(10px);
+    background:linear-gradient(to bottom, rgba(10,10,10,0.85), transparent);
+  }
+  .logo{
+    font-weight:700; font-size:1.1rem; letter-spacing:0.15em;
+    display:flex; align-items:center; gap:10px;
+  }
+  .logo-dot{
+    width:8px;height:8px;border-radius:50%;
+    background:var(--white);
+    animation: blink 2.4s ease-in-out infinite;
+  }
+  @keyframes blink{0%,100%{opacity:1;}50%{opacity:0.15;}}
+
+  .nav-links{display:flex; gap:36px; font-size:0.85rem; color:var(--gray);}
+  .nav-links a{color:var(--gray); text-decoration:none; transition:color .25s;}
+  .nav-links a:hover{color:var(--white);}
+
+  .nav-cta{
+    border:1px solid var(--line); padding:10px 20px; border-radius:999px;
+    font-size:0.8rem; color:var(--white); text-decoration:none;
+    transition:all .25s;
+  }
+  .nav-cta:hover{background:var(--white); color:var(--black); border-color:var(--white);}
+
+  @media (max-width:760px){ .nav-links{display:none;} }
+
+  /* ---------- HERO ---------- */
+  .hero{
+    min-height:100vh;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    text-align:center;
+    position:relative; z-index:1;
+    padding:140px 6vw 80px;
+  }
+
+  .eyebrow{
+    font-size:0.75rem; color:var(--gray); margin-bottom:28px;
+    display:flex; align-items:center; gap:10px;
+    opacity:0; animation: fadeUp 0.9s ease forwards 0.1s;
+  }
+  .eyebrow::before, .eyebrow::after{
+    content:''; width:28px; height:1px; background:var(--line);
+  }
+
+h1{
+  font-size:clamp(2.6rem, 7.5vw, 6.4rem);
+  font-weight:700;
+  line-height:0.98;
+  letter-spacing:-0.03em;
+  max-width:1100px;
+  opacity:0; animation: fadeUp 0.2s ease forwards 0.05s;
+}
+  h1 .fade-word{
+    background:linear-gradient(90deg, var(--white), var(--gray-light) 60%, var(--gray) 100%);
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+  }
+
+  .cursor-blink{
+  display:inline-block; width:0.5ch; background:var(--white);
+  animation: blink 1s steps(2) infinite;
+}
+
+  .sub{
+    margin-top:28px; max-width:560px; color:var(--gray);
+    font-size:1.05rem; line-height:1.65;
+    opacity:0; animation: fadeUp 0.9s ease forwards 0.4s;
+  }
+
+  .hero-ctas{
+    margin-top:42px; display:flex; gap:16px; flex-wrap:wrap; justify-content:center;
+    opacity:0; animation: fadeUp 0.9s ease forwards 0.55s;
+  }
+
+  .btn-primary{
+    background:var(--white); color:var(--black);
+    padding:15px 32px; border-radius:999px; font-weight:600; font-size:0.95rem;
+    text-decoration:none; display:inline-flex; align-items:center; gap:8px;
+    transition:transform .25s ease, box-shadow .25s ease;
+  }
+  .btn-primary:hover{transform:translateY(-2px); box-shadow:0 12px 30px rgba(255,255,255,0.12);}
+
+  .btn-ghost{
+    border:1px solid var(--line); color:var(--white);
+    padding:15px 28px; border-radius:999px; font-size:0.95rem;
+    text-decoration:none; transition:all .25s;
+  }
+  .btn-ghost:hover{border-color:var(--gray-light); background:var(--panel);}
+
+  @keyframes fadeUp{
+    from{opacity:0; transform:translateY(18px);}
+    to{opacity:1; transform:translateY(0);}
+  }
+
+  /* floating chat preview */
+  .hero-panel{
+    margin-top:80px; width:min(720px, 92vw);
+    border:1px solid var(--line); border-radius:18px;
+    background:linear-gradient(180deg, var(--ink), var(--black));
+    box-shadow:0 30px 80px -20px rgba(0,0,0,0.8);
+    overflow:hidden;
+    opacity:0; animation: fadeUp 1s ease forwards 0.7s;
+  }
+  .panel-bar{
+    display:flex; align-items:center; gap:8px;
+    padding:14px 18px; border-bottom:1px solid var(--line);
+  }
+  .dot{width:9px;height:9px;border-radius:50%; background:var(--line);}
+  .panel-title{margin-left:auto; font-size:0.7rem; color:var(--gray);}
+
+  .panel-body{padding:26px 24px; display:flex; flex-direction:column; gap:14px; min-height:200px;}
+  .bubble{
+    max-width:78%; padding:12px 16px; border-radius:14px; font-size:0.9rem; line-height:1.5;
+    opacity:0; animation: bubbleIn 0.5s ease forwards;
+  }
+  .bubble.user{
+    align-self:flex-end; background:var(--white); color:var(--black);
+    border-bottom-right-radius:4px;
+  }
+  .bubble.bot{
+    align-self:flex-start; background:var(--panel); border:1px solid var(--line); color:var(--gray-light);
+    border-bottom-left-radius:4px;
+  }
+  @keyframes bubbleIn{ from{opacity:0; transform:translateY(8px);} to{opacity:1; transform:translateY(0);} }
+
+  .typing-dots{
+    align-self:flex-start; display:flex; gap:4px; padding:14px 16px;
+    background:var(--panel); border:1px solid var(--line); border-radius:14px;
+    border-bottom-left-radius:4px;
+    opacity:0; animation: bubbleIn 0.5s ease forwards;
+  }
+  .typing-dots span{
+    width:6px; height:6px; border-radius:50%; background:var(--gray);
+    animation: typingBounce 1.2s infinite ease-in-out;
+  }
+  .typing-dots span:nth-child(2){animation-delay:0.15s;}
+  .typing-dots span:nth-child(3){animation-delay:0.3s;}
+  @keyframes typingBounce{ 0%,80%,100%{transform:translateY(0); opacity:0.4;} 40%{transform:translateY(-4px); opacity:1;} }
+
+  /* ---------- marquee divider ---------- */
+  .marquee{
+    border-top:1px solid var(--line); border-bottom:1px solid var(--line);
+    padding:18px 0; overflow:hidden; white-space:nowrap; position:relative; z-index:1;
+  }
+  .marquee-track{
+    display:inline-flex; gap:48px; animation: scrollLeft 28s linear infinite;
+  }
+  .marquee span{
+    font-size:0.8rem; color:var(--gray); letter-spacing:0.12em;
+  }
+  @keyframes scrollLeft{
+    from{transform:translateX(0);}
+    to{transform:translateX(-50%);}
+  }
+
+  /* ---------- SECTION shared ---------- */
+  section{position:relative; z-index:1; padding:130px 6vw;}
+  .section-head{max-width:680px; margin-bottom:70px;}
+  .label{
+    font-size:0.75rem; color:var(--gray); display:flex; align-items:center; gap:10px; margin-bottom:18px;
+  }
+  .label::before{content:''; width:6px; height:6px; border-radius:50%; background:var(--gray-light);}
+  .section-head h2{
+    font-size:clamp(2rem, 4vw, 3.2rem); font-weight:700; letter-spacing:-0.02em; line-height:1.1;
+  }
+  .section-head p{margin-top:18px; color:var(--gray); font-size:1.05rem; line-height:1.6; max-width:540px;}
+
+  .reveal{opacity:0; transform:translateY(30px); transition:opacity 0.8s ease, transform 0.8s ease;}
+  .reveal.in{opacity:1; transform:translateY(0);}
+
+  /* ---------- FEATURES ---------- */
+  .grid{
+    display:grid; grid-template-columns:repeat(3, 1fr); gap:1px;
+    border:1px solid var(--line); border-radius:20px; overflow:hidden;
+    background:var(--line);
+  }
+  @media (max-width:900px){ .grid{grid-template-columns:1fr;} }
+
+  .card{
+    background:var(--ink); padding:42px 34px;
+    transition:background .35s ease;
+    position:relative;
+  }
+  .card:hover{background:var(--panel);}
+  .card .num{
+    font-size:0.75rem; color:var(--gray); margin-bottom:26px; display:block;
+  }
+  .card h3{font-size:1.25rem; margin-bottom:12px; font-weight:600;}
+  .card p{color:var(--gray); font-size:0.92rem; line-height:1.6;}
+
+  .card-icon{
+    width:42px; height:42px; border:1px solid var(--line); border-radius:10px;
+    display:flex; align-items:center; justify-content:center; margin-bottom:24px;
+    color:var(--gray-light);
+  }
+
+  /* ---------- WAVEFORM SECTION ---------- */
+  .wave-section{
+    background:var(--ink); border-top:1px solid var(--line); border-bottom:1px solid var(--line);
+  }
+  .wave-wrap{display:flex; align-items:flex-end; justify-content:center; gap:5px; height:120px; margin:60px 0;}
+  .wave-bar{
+    width:5px; background:linear-gradient(to top, var(--gray), var(--white));
+    border-radius:3px; animation: wave 1.4s ease-in-out infinite;
+    opacity:0.85;
+  }
+  @keyframes wave{
+    0%,100%{height:14px;}
+    50%{height:90px;}
+  }
+
+  .stats-row{
+    display:grid; grid-template-columns:repeat(4,1fr); gap:30px; text-align:center;
+    margin-top:40px;
+  }
+  @media (max-width:760px){ .stats-row{grid-template-columns:repeat(2,1fr);} }
+  .stat-num{font-size:clamp(1.8rem,4vw,2.8rem); font-weight:700;}
+  .stat-label{font-size:0.78rem; color:var(--gray); margin-top:8px; letter-spacing:0.05em;}
+
+  /* ---------- HOW IT WORKS ---------- */
+  .steps{display:flex; flex-direction:column; gap:0;}
+  .step{
+    display:grid; grid-template-columns:90px 1fr; gap:30px;
+    padding:38px 0; border-top:1px solid var(--line);
+    align-items:start;
+  }
+  .step:last-child{border-bottom:1px solid var(--line);}
+  .step .step-num{font-size:0.85rem; color:var(--gray);}
+  .step h4{font-size:1.4rem; font-weight:600; margin-bottom:10px;}
+  .step p{color:var(--gray); font-size:0.95rem; max-width:560px; line-height:1.6;}
+
+  /* ---------- TESTIMONIAL / QUOTE ---------- */
+  .quote-section{text-align:center;}
+  blockquote{
+    font-size:clamp(1.5rem, 3vw, 2.4rem); font-weight:500; line-height:1.35;
+    max-width:880px; margin:0 auto; letter-spacing:-0.01em;
+  }
+  blockquote .gray-span{color:var(--gray);}
+  .quote-author{margin-top:30px; color:var(--gray); font-size:0.9rem;}
+
+  /* ---------- CTA ---------- */
+  .cta-section{
+    text-align:center;
+    background:radial-gradient(ellipse 60% 80% at 50% 0%, rgba(255,255,255,0.06), transparent 70%);
+  }
+  .cta-section h2{
+    font-size:clamp(2.2rem, 5vw, 4rem); font-weight:700; letter-spacing:-0.02em; line-height:1.05;
+  }
+  .cta-section p{color:var(--gray); margin:20px auto 40px; max-width:480px;}
+
+  /* ---------- FOOTER ---------- */
+  footer{
+    border-top:1px solid var(--line); padding:50px 6vw; position:relative; z-index:1;
+    display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:20px;
+  }
+  footer .mono{color:var(--gray); font-size:0.75rem;}
+  .footer-links{display:flex; gap:28px;}
+  .footer-links a{color:var(--gray); text-decoration:none; font-size:0.85rem; transition:color .25s;}
+  .footer-links a:hover{color:var(--white);}
+
+  ::selection{background:var(--white); color:var(--black);}
+</style>
+</head>
+<body>
+
+<div class="noise"></div>
+<div class="ambient"></div>
+
+<nav>
+  <div class="logo"><span class="logo-dot"></span> NULL</div>
+  <div class="nav-links">
+    <a href="#features">Capabilities</a>
+    <a href="#how">How it works</a>
+    <a href="#voices">Voices</a>
+  </div>
+  <a href="#cta" class="nav-cta">Start chatting</a>
+</nav>
+
+<section class="hero">
+  <div class="eyebrow mono">CONVERSATIONAL AI · MONOCHROME BY DESIGN</div>
+  <h1>Say less.<br><span class="fade-word">Mean</span> more.</h1>
+  <p class="sub">NULL is the chatbot that strips conversation down to what matters — no color to distract, no noise to filter. Just clear answers, rendered in shades of certainty.</p>
+  <div class="hero-ctas">
+    <a href="#cta" class="btn-primary">Try NULL free →</a>
+    <a href="#how" class="btn-ghost">See how it thinks</a>
+  </div>
+
+  <div class="hero-panel">
+    <div class="panel-bar">
+      <div class="dot"></div><div class="dot"></div><div class="dot"></div>
+      <div class="panel-title mono">NULL // session_004</div>
+    </div>
+    <div class="panel-body" id="chatDemo"></div>
+  </div>
+</section>
+
+<div class="marquee">
+  <div class="marquee-track mono">
+    <span>NO COLOR, NO CLUTTER</span><span>·</span>
+    <span>BUILT FOR FOCUS</span><span>·</span>
+    <span>TRAINED ON NUANCE</span><span>·</span>
+    <span>RESPONDS IN MILLISECONDS</span><span>·</span>
+    <span>NO COLOR, NO CLUTTER</span><span>·</span>
+    <span>BUILT FOR FOCUS</span><span>·</span>
+    <span>TRAINED ON NUANCE</span><span>·</span>
+    <span>RESPONDS IN MILLISECONDS</span><span>·</span>
+  </div>
+</div>
+
+<section id="features">
+  <div class="section-head reveal">
+    <div class="label mono">CAPABILITIES</div>
+    <h2>Three things it does without being asked twice.</h2>
+    <p>Every feature here exists because a real conversation needed it — not because a roadmap had a slot to fill.</p>
+  </div>
+
+  <div class="grid">
+    <div class="card reveal">
+      <div class="card-icon">◐</div>
+      <span class="num mono">01</span>
+      <h3>Reads the room</h3>
+      <p>NULL tracks tone across a conversation, not just the last message — so it doesn't repeat itself or lose the thread.</p>
+    </div>
+    <div class="card reveal">
+      <div class="card-icon">▦</div>
+      <span class="num mono">02</span>
+      <h3>Shows its work</h3>
+      <p>Ask why it answered a certain way, and it'll walk back through its own reasoning in plain language.</p>
+    </div>
+    <div class="card reveal">
+      <div class="card-icon">⟲</div>
+      <span class="num mono">03</span>
+      <h3>Forgets on command</h3>
+      <p>One tap clears the session. Nothing lingers that you didn't choose to keep.</p>
+    </div>
+  </div>
+</section>
+
+<section class="wave-section">
+  <div class="section-head reveal">
+    <div class="label mono">UNDER THE HOOD</div>
+    <h2>Listening, measured in waveforms.</h2>
+    <p>Every message is processed the moment it lands — no spinner, no waiting room.</p>
+  </div>
+  <div class="wave-wrap reveal" id="waveWrap"></div>
+  <div class="stats-row reveal">
+    <div><div class="stat-num">120ms</div><div class="stat-label mono">AVG RESPONSE</div></div>
+    <div><div class="stat-num">42</div><div class="stat-label mono">LANGUAGES</div></div>
+    <div><div class="stat-num">99.9%</div><div class="stat-label mono">UPTIME</div></div>
+    <div><div class="stat-num">0</div><div class="stat-label mono">COLORS USED</div></div>
+  </div>
+</section>
+
+<section id="how">
+  <div class="section-head reveal">
+    <div class="label mono">HOW IT WORKS</div>
+    <h2>Three steps. No onboarding deck.</h2>
+  </div>
+  <div class="steps">
+    <div class="step reveal">
+      <div class="step-num mono">01</div>
+      <div><h4>Open the chat</h4><p>No sign-up wall before you've even said hello. Start typing — that's the whole first step.</p></div>
+    </div>
+    <div class="step reveal">
+      <div class="step-num mono">02</div>
+      <div><h4>Say what you actually mean</h4><p>NULL doesn't need keywords or perfect phrasing. Talk to it the way you'd talk to someone who's listening.</p></div>
+    </div>
+    <div class="step reveal">
+      <div class="step-num mono">03</div>
+      <div><h4>Push back if it's wrong</h4><p>Correct it mid-conversation. It adjusts immediately, no "starting over."</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="quote-section" id="voices">
+  <div class="reveal">
+    <blockquote>"It's the first chatbot that felt like it was <span class="gray-span">editing itself down</span> instead of padding things out."</blockquote>
+    <div class="quote-author mono">— A PERSON WHO TRIED IT AT 2AM</div>
+  </div>
+</section>
+
+<section class="cta-section" id="cta">
+  <div class="reveal">
+    <h2>Stop scrolling.<br>Start a conversation.</h2>
+    <p>No credit card. No color palette. Just NULL.</p>
+    <a href="#" class="btn-primary">Open NULL →</a>
+  </div>
+</section>
+
+<footer>
+  <div class="mono">© 2026 NULL — RENDERED IN GRAYSCALE</div>
+  <div class="footer-links">
+    <a href="#">Privacy</a>
+    <a href="#">Terms</a>
+    <a href="#">Contact</a>
+  </div>
+</footer>
+
+<script>
+  // chat demo sequence
+  const chatScript = [
+    {type:'user', text:'Can you explain quantum entanglement simply?'},
+    {type:'bot', text:'Two particles linked so tightly that measuring one instantly tells you about the other — no matter the distance between them.'},
+    {type:'user', text:'In one sentence?'},
+    {type:'bot', text:'Spooky correlation, not spooky communication.'}
+  ];
+
+  const container = document.getElementById('chatDemo');
+  let i = 0;
+
+  function renderNext(){
+    if(i >= chatScript.length){
+      setTimeout(()=>{ container.innerHTML=''; i=0; renderNext(); }, 2500);
+      return;
+    }
+    const msg = chatScript[i];
+    const typing = document.createElement('div');
+    typing.className = 'typing-dots';
+    typing.innerHTML = '<span></span><span></span><span></span>';
+    container.appendChild(typing);
+
+    setTimeout(()=>{
+      typing.remove();
+      const bubble = document.createElement('div');
+      bubble.className = 'bubble ' + (msg.type === 'user' ? 'user' : 'bot');
+      bubble.textContent = msg.text;
+      container.appendChild(bubble);
+      i++;
+      setTimeout(renderNext, 900);
+    }, msg.type === 'bot' ? 1100 : 300);
+  }
+  renderNext();
+
+  // waveform bars
+  const waveWrap = document.getElementById('waveWrap');
+  for(let n=0; n<48; n++){
+    const bar = document.createElement('div');
+    bar.className = 'wave-bar';
+    bar.style.animationDelay = (Math.random()*1.4).toFixed(2) + 's';
+    bar.style.opacity = (0.5 + Math.random()*0.5).toFixed(2);
+    waveWrap.appendChild(bar);
+  }
+
+  // scroll reveal
+  const reveals = document.querySelectorAll('.reveal');
+  const obs = new IntersectionObserver((entries)=>{
+    entries.forEach(e=>{
+      if(e.isIntersecting){ e.target.classList.add('in'); }
+    });
+  }, {threshold:0.15});
+  reveals.forEach(el=>obs.observe(el));
+</script>
+
+</body>
+</html>
